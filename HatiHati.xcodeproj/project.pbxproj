@@ -3,7 +3,7 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 56;
+	objectVersion = 70;
 	objects = {
 
 /* Begin PBXBuildFile section */
@@ -57,6 +57,10 @@
 		FAE84BF8E2794B0DB8452C3F /* SplitItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitItem.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		83B39F3E3053EF2100CE1216 /* DOCS */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = DOCS; sourceTree = "<group>"; };
+/* End PBXFileSystemSynchronizedRootGroup section */
+
 /* Begin PBXFrameworksBuildPhase section */
 		C50FB9A04EDA4058B9D3AE4C /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
@@ -102,6 +106,7 @@
 				8E285E9C4ECF4C628A2C2CA5 /* Assets.xcassets */,
 				BC4DE1F0A266418883EDC0C1 /* Preview Content */,
 				934D8AFC471E4092AA99DC5B /* Products */,
+				83B39F3E3053EF2100CE1216 /* DOCS */,
 			);
 			sourceTree = "<group>";
 		};
@@ -167,6 +172,9 @@
 			buildRules = (
 			);
 			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				83B39F3E3053EF2100CE1216 /* DOCS */,
 			);
 			name = HatiHati;
 			productName = HatiHati;
