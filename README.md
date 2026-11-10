@@ -1,31 +1,52 @@
-# Hati-Hati — Swift/SwiftUI build (partial scope)
+# Hati-Hati — Swift/SwiftUI build
 
-Native iOS rewrite of the Hati-Hati design, scoped down per request to a
-working core flow rather than the full design:
+Native iOS version of the Hati-Hati design. Everything runs in memory
+(no server, nothing saved between launches); demo data seeds on launch.
 
-## Included (functional)
-- **Home** — greeting, this-month total, recent splits, "New Split"
-- **New Split flow — Equal split only** (the design's "Custom" per-person
-  amount mode is not implemented): Details → Add People → Review → Saved
-- **History** — search + splits grouped by month
-- **Split Details** — breakdown, tap-to-toggle paid/pending per person,
-  delete (with confirmation)
+## Screens
+- **Welcome** — sample bill card, Create Account / I already have an account
+- **Log In / Create Account** — sliding tab pill and animated fields; email
+  check, password strength, confirm match; **Forgot Password** sheet
+- **Home** — "Your Share This Month", To collect (opens History filtered to
+  unpaid) / Collected, Recent Splits (scrolls in its card), New Split; bell
+  with unread dot opens **Notifications**
+- **New Split** — Details (icon, name, total, **Equal or Custom**, people) →
+  Add People (editable names, custom amounts with FIXED/AUTO auto-balancing,
+  "Split evenly", saved-friend shortcuts) → Review (date picker, note,
+  receipt photo) → Saved
+- **History** — search, **Filter & Sort** sheet (status + newest/oldest/
+  highest/lowest), filter chips with Clear
+- **Split Details** — Payment Tracking bar, tap to mark paid (you're the
+  host, always paid), receipt photo (attach / view full), note, **Edit** and
+  Delete
+- **Edit Split** — name, icon, total, Equal/Custom, members and amounts, note,
+  date, receipt; paid ticks are kept for people who stay
+- **Settings** — Profile, Saved Friends, Currency, Default People, Split
+  Reminders, Weekly Summary, Reminder Time, Terms of Service, Privacy Policy,
+  About Hati-Hati, Version, Change Password, Log Out, Delete Account (type
+  DELETE to confirm)
+- **Profile** — photo, stats, name/email with validation, Save / Discard
+- **Saved Friends** — add, remove, add a photo per friend
+- **Change Password** — strength meter, rules from the design, done state
+- **About** — logo, description, version, credits
 
-## Not included (out of scope for this pass)
-- Sign In / Create Account / Forgot Password — app opens straight into Home,
-  no auth, no persistence between launches (in-memory only)
-- Custom (per-person) split amounts
-- Edit Split screen
-- Settings / Profile / About screens
-- Notifications
+## Notes
+- Sign-in, password changes and reset emails are simulated (no backend).
+- Reminder settings are saved in the app but no system notifications are
+  scheduled.
+- Receipt and profile photos come from the photo library (PhotosPicker).
 
 ## Project
 Open `HatiHati.xcodeproj` in Xcode 15+. Single target, SwiftUI, iOS 17
-deployment target, no third-party dependencies. Demo data seeds on launch
-(`SplitStore.swift`) so History/Details have something to show immediately.
+deployment target, no third-party dependencies.
 
-Source is organized as:
-- `Models/` — `Person`, `SplitItem`, `NewSplitDraft`, `Money` formatter
+- `Models/` — `Person`, `SplitItem`, `NewSplitDraft` (custom-amount
+  balancing), `Money` + currencies
 - `Store/` — `SplitStore`, the single in-memory source of truth
-- `Views/` — screens, with `NewSplit/` holding the 4-step flow and
-  `Components/` holding shared pieces (avatar, step indicator, split row)
+- `Views/` — `Auth/` (Welcome, Sign In), `NewSplit/` (flow, members editor,
+  sheets), `Settings/` (Profile, Saved Friends, Change Password, About),
+  `Sheets/` (date, currency, reminder time, legal, forgot password, history
+  filter), `Components/` (shared pieces), plus Home, History, Split Details,
+  Edit Split, Notifications and Settings
+- `ContentView.swift` — `RootView` (Welcome → Sign In → tabs) and the tab bar
+- `Assets.xcassets/HatiHatiLogo` — logo used on the About screen
