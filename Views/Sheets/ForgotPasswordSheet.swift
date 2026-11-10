@@ -1,12 +1,14 @@
 import SwiftUI
 
 /// "Reset Password" sheet: enter your email, then a "check your inbox" state.
-/// This build has no server, so no email is actually sent.
+/// Sends a real reset link through Firebase Auth.
 struct ForgotPasswordSheet: View {
+    @EnvironmentObject var store: SplitStore
     @State var email: String
     @Environment(\.dismiss) private var dismiss
 
     @State private var sent = false
+    @State private var sending = false
     @State private var errorMessage: String?
 
     private var emailIsValid: Bool {
@@ -58,11 +60,21 @@ struct ForgotPasswordSheet: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
-                PrimaryButton(title: "Send Reset Link", height: 52) {
-                    if emailIsValid {
-                        withAnimation { sent = true }
-                    } else {
+                PrimaryButton(title: sending ? "Sending\u{2026}" : "Send Reset Link", height: 52) {
+                    guard emailIsValid else {
                         errorMessage = "Enter a valid email address."
+                        return
+                    }
+                    guard !sending else { return }
+                    sending = true
+                    Task {
+                        let failure = await store.sendPasswordReset(email: email.trimmingCharacters(in: .whitespaces))
+                        sending = false
+                        if let failure {
+                            errorMessage = failure
+                        } else {
+                            withAnimation { sent = true }
+                        }
                     }
                 }
                 .padding(.top, 16)
@@ -81,5 +93,6 @@ struct ForgotPasswordSheet: View {
 #Preview {
     Text("Preview").sheet(isPresented: .constant(true)) {
         ForgotPasswordSheet(email: "kurt@example.com")
+            .environmentObject(SplitStore())
     }
 }

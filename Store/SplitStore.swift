@@ -1,5 +1,8 @@
 import Foundation
 import SwiftUI
+import FirebaseCore
+import FirebaseAuth
+import FirebaseFirestore
 
 /// Which tab the Sign In screen is showing.
 enum AuthMode: Equatable {
@@ -46,31 +49,49 @@ final class SplitStore: ObservableObject {
     @Published var splits: [SplitItem] = []
 
     // MARK: - Profile
-    @Published var userName: String = "Kurt"
-    @Published var userEmail: String = "kurt@example.com"
+    @Published var userName: String = ""
+    @Published var userEmail: String = ""
     @Published var profilePhoto: Data? = nil
     let memberSince = Date()
 
-    // MARK: - Session (in-memory only, like the rest of this build)
+    // MARK: - Session (backed by Firebase Auth)
     @Published var isLoggedIn: Bool = false
     @Published var hasSeenWelcome: Bool = false
     @Published var authMode: AuthMode = .signup
     @Published var isDeleteAccountPresented: Bool = false
 
-    // MARK: - Preferences
-    @Published var defaultPeopleCount: Int = 4
-    @Published var currencyCode: String = "PHP" {
-        didSet { Money.symbol = currency.symbol }
+    // MARK: - Preferences (saved to Firestore)
+    @Published var defaultPeopleCount: Int = 4 {
+        didSet { persistUserDoc() }
     }
-    @Published var remindersOn: Bool = true
-    @Published var weeklySummaryOn: Bool = false
-    @Published var reminderHour: Int = 8
-    @Published var reminderMinute: Int = 0
-    @Published var reminderIsPM: Bool = true
+    @Published var currencyCode: String = "PHP" {
+        didSet {
+            Money.symbol = currency.symbol
+            persistUserDoc()
+        }
+    }
+    @Published var remindersOn: Bool = true {
+        didSet { persistUserDoc() }
+    }
+    @Published var weeklySummaryOn: Bool = false {
+        didSet { persistUserDoc() }
+    }
+    @Published var reminderHour: Int = 8 {
+        didSet { persistUserDoc() }
+    }
+    @Published var reminderMinute: Int = 0 {
+        didSet { persistUserDoc() }
+    }
+    @Published var reminderIsPM: Bool = true {
+        didSet { persistUserDoc() }
+    }
 
-    // MARK: - Friends
-    @Published var friends: [String] = ["Mark", "John", "Anna", "Bea", "Paolo", "Liza"]
-    /// Friend photos, keyed by lowercased name.
+    // MARK: - Friends (saved to Firestore)
+    @Published var friends: [String] = [] {
+        didSet { persistUserDoc() }
+    }
+    /// Friend photos, keyed by lowercased name. Kept on-device only:
+    /// image data doesn't fit Firestore's document limits (needs Cloud Storage).
     @Published var friendPhotos: [String: Data] = [:]
 
     // MARK: - Notifications & History filters
@@ -87,21 +108,220 @@ final class SplitStore: ObservableObject {
         avatarColors[index % avatarColors.count]
     }
 
+    // MARK: - Firebase plumbing
+
+    /// False in SwiftUI previews, where FirebaseApp.configure() never ran.
+    private var firebaseReady: Bool { FirebaseApp.app() != nil }
+    /// True while a Firestore snapshot is being copied into local state,
+    /// so the didSet persistence hooks don't echo it straight back.
+    private var isApplyingRemote = false
+    private var authHandle: AuthStateDidChangeListenerHandle?
+    private var userListener: ListenerRegistration?
+    private var splitsListener: ListenerRegistration?
+
     init() {
         Money.symbol = currency.symbol
-        seedDemoData()
+
+        guard firebaseReady else {
+            // Preview / demo mode without Firebase: behave like the old build.
+            friends = ["Mark", "John", "Anna", "Bea", "Paolo", "Liza"]
+            userName = "Kurt"
+            userEmail = "kurt@example.com"
+            seedDemoData()
+            return
+        }
+
+        // Reacts to log in / log out, including a still-valid session from
+        // a previous launch (skips Welcome and goes straight to Home).
+        authHandle = Auth.auth().addStateDidChangeListener { [weak self] _, user in
+            Task { @MainActor in
+                guard let self else { return }
+                if let user {
+                    self.userEmail = user.email ?? self.userEmail
+                    self.attachListeners(uid: user.uid)
+                    self.isLoggedIn = true
+                } else {
+                    self.detachListeners()
+                    self.resetLocalState()
+                    self.isLoggedIn = false
+                }
+            }
+        }
     }
 
-    // MARK: - Demo data (same splits as the design)
+    // MARK: - Firestore sync
+
+    private var userDoc: DocumentReference? {
+        guard firebaseReady, let uid = Auth.auth().currentUser?.uid else { return nil }
+        return Firestore.firestore().collection("users").document(uid)
+    }
+
+    private func attachListeners(uid: String) {
+        detachListeners()
+        let doc = Firestore.firestore().collection("users").document(uid)
+
+        userListener = doc.addSnapshotListener { [weak self] snapshot, _ in
+            Task { @MainActor in
+                guard let self, let data = snapshot?.data() else { return }
+                self.applyUserDoc(data)
+            }
+        }
+
+        splitsListener = doc.collection("splits")
+            .order(by: "date", descending: true)
+            .addSnapshotListener { [weak self] snapshot, _ in
+                Task { @MainActor in
+                    guard let self, let docs = snapshot?.documents else { return }
+                    // Receipts are on-device only, so carry them over by id.
+                    let receipts = Dictionary(uniqueKeysWithValues: self.splits.map { ($0.id, $0.receipt) })
+                    self.splits = docs.compactMap { Self.splitItem(from: $0) }.map { item in
+                        var item = item
+                        if item.receipt == nil { item.receipt = receipts[item.id] ?? nil }
+                        return item
+                    }
+                }
+            }
+    }
+
+    private func detachListeners() {
+        userListener?.remove()
+        userListener = nil
+        splitsListener?.remove()
+        splitsListener = nil
+    }
+
+    private func resetLocalState() {
+        isApplyingRemote = true
+        splits = []
+        friends = []
+        friendPhotos = [:]
+        profilePhoto = nil
+        userName = ""
+        userEmail = ""
+        notificationsRead = false
+        historyStatus = .all
+        historySort = .newest
+        isApplyingRemote = false
+    }
+
+    private func applyUserDoc(_ data: [String: Any]) {
+        isApplyingRemote = true
+        if let name = data["name"] as? String { userName = name }
+        if let email = data["email"] as? String { userEmail = email }
+        if let list = data["friends"] as? [String] { friends = list }
+        if let code = data["currencyCode"] as? String { currencyCode = code }
+        if let count = (data["defaultPeopleCount"] as? NSNumber)?.intValue { defaultPeopleCount = count }
+        if let on = data["remindersOn"] as? Bool { remindersOn = on }
+        if let on = data["weeklySummaryOn"] as? Bool { weeklySummaryOn = on }
+        if let hour = (data["reminderHour"] as? NSNumber)?.intValue { reminderHour = hour }
+        if let minute = (data["reminderMinute"] as? NSNumber)?.intValue { reminderMinute = minute }
+        if let pm = data["reminderIsPM"] as? Bool { reminderIsPM = pm }
+        isApplyingRemote = false
+    }
+
+    /// Saves the profile, preferences and friends list under users/{uid}.
+    private func persistUserDoc() {
+        guard !isApplyingRemote, let doc = userDoc else { return }
+        doc.setData([
+            "name": userName,
+            "email": userEmail,
+            "friends": friends,
+            "currencyCode": currencyCode,
+            "defaultPeopleCount": defaultPeopleCount,
+            "remindersOn": remindersOn,
+            "weeklySummaryOn": weeklySummaryOn,
+            "reminderHour": reminderHour,
+            "reminderMinute": reminderMinute,
+            "reminderIsPM": reminderIsPM
+        ], merge: true)
+    }
+
+    /// Saves one split under users/{uid}/splits/{id}.
+    private func persistSplit(_ split: SplitItem) {
+        userDoc?.collection("splits").document(split.id.uuidString)
+            .setData(Self.splitData(split))
+    }
+
+    private static func splitData(_ split: SplitItem) -> [String: Any] {
+        [
+            "name": split.name,
+            "icon": split.icon,
+            "date": Timestamp(date: split.date),
+            "total": split.total,
+            "note": split.note,
+            "people": split.people.map { person in
+                [
+                    "id": person.id.uuidString,
+                    "name": person.name,
+                    "isYou": person.isYou,
+                    "amount": person.amount,
+                    "paid": person.paid
+                ] as [String: Any]
+            }
+        ]
+    }
+
+    private static func splitItem(from doc: QueryDocumentSnapshot) -> SplitItem? {
+        let data = doc.data()
+        guard let name = data["name"] as? String,
+              let icon = data["icon"] as? String else { return nil }
+        let people = (data["people"] as? [[String: Any]] ?? []).map { p in
+            Person(
+                id: UUID(uuidString: p["id"] as? String ?? "") ?? UUID(),
+                name: p["name"] as? String ?? "Friend",
+                isYou: p["isYou"] as? Bool ?? false,
+                amount: (p["amount"] as? NSNumber)?.doubleValue ?? 0,
+                paid: p["paid"] as? Bool ?? false
+            )
+        }
+        return SplitItem(
+            id: UUID(uuidString: doc.documentID) ?? UUID(),
+            name: name,
+            icon: icon,
+            date: (data["date"] as? Timestamp)?.dateValue() ?? Date(),
+            total: (data["total"] as? NSNumber)?.doubleValue ?? 0,
+            note: data["note"] as? String ?? "",
+            people: people
+        )
+    }
+
+    /// Turns a Firebase error into a short, friendly message.
+    nonisolated private static func authMessage(_ error: Error) -> String {
+        let code = AuthErrorCode(rawValue: (error as NSError).code)
+        switch code {
+        case .wrongPassword, .invalidCredential:
+            return "Incorrect email or password."
+        case .userNotFound:
+            return "No account found with that email."
+        case .emailAlreadyInUse:
+            return "That email is already registered. Try logging in."
+        case .invalidEmail:
+            return "Enter a valid email address."
+        case .weakPassword:
+            return "Password is too weak. Use at least 6 characters."
+        case .networkError:
+            return "Network error. Check your connection and try again."
+        case .tooManyRequests:
+            return "Too many attempts. Please wait a moment and try again."
+        case .requiresRecentLogin:
+            return "Please log in again before making this change."
+        default:
+            return error.localizedDescription
+        }
+    }
+
+    // MARK: - Demo data (seeded into a brand-new account)
 
     private func daysAgo(_ n: Int) -> Date {
         Calendar.current.date(byAdding: .day, value: -n, to: Date()) ?? Date()
     }
 
-    /// Builds a person list. `paid` holds the names who have paid; you (Kurt) always have.
+    /// Builds a person list. `paid` holds the names who have paid; you always have.
     private func people(_ names: [String], paid: [String], amounts: [Double]) -> [Person] {
-        names.enumerated().map { i, name in
-            Person(name: name, isYou: name == "Kurt", amount: amounts[i], paid: name == "Kurt" || paid.contains(name))
+        let you = userName.isEmpty ? "Kurt" : userName
+        return names.enumerated().map { i, name in
+            let actual = name == "Kurt" ? you : name
+            return Person(name: actual, isYou: name == "Kurt", amount: amounts[i], paid: name == "Kurt" || paid.contains(name))
         }
     }
 
@@ -315,7 +535,9 @@ final class SplitStore: ObservableObject {
         var draft = NewSplitDraft()
         let count = max(1, peopleCount ?? defaultPeopleCount)
         let me = userName.isEmpty ? "You" : userName
-        let names = [me, "Mark", "John", "Anna", "Bea", "Paolo", "Liza", "Ken"]
+        let suggestions = [me] + friends + ["Mark", "John", "Anna", "Bea", "Paolo", "Liza", "Ken"]
+        var seen = Set<String>()
+        let names = suggestions.filter { seen.insert($0.lowercased()).inserted }
         draft.people = (0..<count).map { i in
             Person(name: i < names.count ? names[i] : "Person \(i + 1)", isYou: i == 0)
         }
@@ -374,6 +596,7 @@ final class SplitStore: ObservableObject {
         )
         splits.insert(split, at: 0)
         notificationsRead = false
+        persistSplit(split)
         return split
     }
 
@@ -388,6 +611,7 @@ final class SplitStore: ObservableObject {
         splits[index].date = draft.date
         splits[index].receipt = draft.receipt
         splits[index].people = finalPeople(from: draft, previous: old)
+        persistSplit(splits[index])
     }
 
     func setReceipt(_ data: Data?, for splitID: SplitItem.ID) {
@@ -401,10 +625,12 @@ final class SplitStore: ObservableObject {
         guard let pIdx = splits[sIdx].people.firstIndex(where: { $0.id == personID }) else { return }
         guard !splits[sIdx].people[pIdx].isYou else { return }
         splits[sIdx].people[pIdx].paid.toggle()
+        persistSplit(splits[sIdx])
     }
 
     func deleteSplit(id: SplitItem.ID) {
         splits.removeAll { $0.id == id }
+        userDoc?.collection("splits").document(id.uuidString).delete()
     }
 
     // MARK: - Friends
@@ -445,6 +671,7 @@ final class SplitStore: ObservableObject {
 
     func updateProfile(name: String, email: String, photo: Data?) {
         let oldName = userName
+        let oldEmail = userEmail
         userName = name
         userEmail = email
         profilePhoto = photo
@@ -452,43 +679,123 @@ final class SplitStore: ObservableObject {
         for s in splits.indices {
             for p in splits[s].people.indices where splits[s].people[p].isYou && splits[s].people[p].name == oldName {
                 splits[s].people[p].name = name
+                persistSplit(splits[s])
             }
         }
-    }
-
-    // MARK: - Session actions
-
-    func logIn(email: String) {
-        userEmail = email
-        if userName.isEmpty {
-            let handle = email.split(separator: "@").first.map(String.init) ?? "Friend"
-            userName = handle.prefix(1).uppercased() + handle.dropFirst()
+        persistUserDoc()
+        // Changing the login email needs a verification link from Firebase.
+        if firebaseReady, let user = Auth.auth().currentUser,
+           !email.isEmpty, email.lowercased() != oldEmail.lowercased() {
+            Task { try? await user.sendEmailVerificationBeforeUpdatingEmail(email) }
         }
-        isLoggedIn = true
     }
 
-    func signUp(name: String, email: String) {
+    // MARK: - Session actions (Firebase Auth)
+
+    /// Signs in with Firebase. Returns a user-facing error message, or nil on success.
+    func logIn(email: String, password: String) async -> String? {
+        guard firebaseReady else {
+            userEmail = email
+            isLoggedIn = true
+            return nil
+        }
+        do {
+            try await Auth.auth().signIn(withEmail: email, password: password)
+            return nil
+        } catch {
+            return Self.authMessage(error)
+        }
+    }
+
+    /// Creates a Firebase account, saves the profile, and seeds starter splits.
+    /// Returns a user-facing error message, or nil on success.
+    func signUp(name: String, email: String, password: String) async -> String? {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        userName = trimmed.split(separator: " ").first.map(String.init) ?? trimmed
-        userEmail = email
-        isLoggedIn = true
+        let firstName = trimmed.split(separator: " ").first.map(String.init) ?? trimmed
+
+        guard firebaseReady else {
+            userName = firstName
+            userEmail = email
+            isLoggedIn = true
+            return nil
+        }
+        do {
+            try await Auth.auth().createUser(withEmail: email, password: password)
+            userName = firstName
+            userEmail = email
+            friends = ["Mark", "John", "Anna", "Bea", "Paolo", "Liza"]
+            persistUserDoc()
+            // Starter data so Home and History have something to show.
+            seedDemoData()
+            for split in splits { persistSplit(split) }
+            return nil
+        } catch {
+            return Self.authMessage(error)
+        }
+    }
+
+    /// Emails a password reset link. Returns an error message, or nil on success.
+    func sendPasswordReset(email: String) async -> String? {
+        guard firebaseReady else { return nil }
+        do {
+            try await Auth.auth().sendPasswordReset(withEmail: email)
+            return nil
+        } catch {
+            return Self.authMessage(error)
+        }
+    }
+
+    /// Re-checks the current password, then replaces it.
+    /// Returns an error message, or nil on success.
+    func changePassword(current: String, new: String) async -> String? {
+        guard firebaseReady else { return nil }
+        guard let user = Auth.auth().currentUser, let email = user.email else {
+            return "You need to be logged in to change your password."
+        }
+        do {
+            let credential = EmailAuthProvider.credential(withEmail: email, password: current)
+            try await user.reauthenticate(with: credential)
+            try await user.updatePassword(to: new)
+            return nil
+        } catch {
+            return Self.authMessage(error)
+        }
     }
 
     func logOut() {
         authMode = .login
-        isLoggedIn = false
+        guard firebaseReady else {
+            isLoggedIn = false
+            return
+        }
+        // The auth listener clears local state and flips isLoggedIn.
+        try? Auth.auth().signOut()
     }
 
-    /// Erases every split, friend and the profile, then returns to Create Account.
+    /// Erases the Firestore data and Firebase account, then returns to Create Account.
     func deleteAccount() {
-        splits = []
-        friends = []
-        friendPhotos = [:]
-        profilePhoto = nil
-        userName = ""
-        userEmail = ""
         isDeleteAccountPresented = false
         authMode = .signup
-        isLoggedIn = false
+
+        guard firebaseReady, let user = Auth.auth().currentUser else {
+            resetLocalState()
+            isLoggedIn = false
+            return
+        }
+        let uid = user.uid
+        detachListeners()
+        Task {
+            let doc = Firestore.firestore().collection("users").document(uid)
+            if let docs = try? await doc.collection("splits").getDocuments().documents {
+                for item in docs { try? await item.reference.delete() }
+            }
+            try? await doc.delete()
+            do {
+                try await user.delete()
+            } catch {
+                // Deleting an account needs a recent login; at minimum sign out.
+                try? Auth.auth().signOut()
+            }
+        }
     }
 }

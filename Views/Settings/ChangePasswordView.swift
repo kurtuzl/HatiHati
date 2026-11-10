@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Change Password: current, new (8+ characters with a number or symbol) and
-/// confirm, then a "Password Updated" screen. In-memory only in this build.
+/// confirm, then a "Password Updated" screen. Updates the real Firebase
+/// Auth password after re-checking the current one.
 struct ChangePasswordView: View {
     @EnvironmentObject var store: SplitStore
     @Environment(\.dismiss) private var dismiss
@@ -12,6 +13,7 @@ struct ChangePasswordView: View {
     @State private var showPasswords = false
     @State private var errorMessage: String?
     @State private var done = false
+    @State private var saving = false
     @State private var showForgot = false
 
     private var passwordsMatch: Bool {
@@ -85,7 +87,7 @@ struct ChangePasswordView: View {
                     .padding(.top, 14)
             }
 
-            PrimaryButton(title: "Update Password", action: submit)
+            PrimaryButton(title: saving ? "Updating\u{2026}" : "Update Password", action: submit)
                 .padding(.top, 20)
 
             SecondaryTextButton(title: "Forgot current password?", color: HHColor.primaryGreen) {
@@ -156,10 +158,21 @@ struct ChangePasswordView: View {
             withAnimation(.easeOut(duration: 0.2)) { errorMessage = problem }
             return
         }
-        current = ""
-        newPassword = ""
-        confirm = ""
-        withAnimation(.easeOut(duration: 0.25)) { done = true }
+
+        guard !saving else { return }
+        saving = true
+        Task {
+            let failure = await store.changePassword(current: current, new: newPassword)
+            saving = false
+            if let failure {
+                withAnimation(.easeOut(duration: 0.2)) { errorMessage = failure }
+                return
+            }
+            current = ""
+            newPassword = ""
+            confirm = ""
+            withAnimation(.easeOut(duration: 0.25)) { done = true }
+        }
     }
 }
 

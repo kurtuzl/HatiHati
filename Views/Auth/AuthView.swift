@@ -14,6 +14,7 @@ struct AuthView: View {
     @State private var rememberMe = true
     @State private var errorMessage: String?
     @State private var showForgotInfo = false
+    @State private var isSubmitting = false
 
     @Namespace private var tabPill
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -199,10 +200,15 @@ struct AuthView: View {
 
             Button(action: submit) {
                 HStack(spacing: 9) {
-                    Text(isSignup ? "Create Account" : "Log In")
-                        .font(.system(size: 16.5, weight: .semibold))
-                    Image(systemName: "arrow.right")
-                        .font(.system(size: 15, weight: .semibold))
+                    if isSubmitting {
+                        ProgressView()
+                            .tint(.white)
+                    } else {
+                        Text(isSignup ? "Create Account" : "Log In")
+                            .font(.system(size: 16.5, weight: .semibold))
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 15, weight: .semibold))
+                    }
                 }
                 .foregroundColor(.white)
                 .frame(maxWidth: .infinity)
@@ -212,6 +218,7 @@ struct AuthView: View {
                 .shadow(color: HHColor.primaryGreen.opacity(0.24), radius: 14, x: 0, y: 10)
             }
             .buttonStyle(HHPressStyle())
+            .disabled(isSubmitting)
             .padding(.top, 18)
 
             if isSignup {
@@ -437,13 +444,23 @@ struct AuthView: View {
             return
         }
 
-        if isSignup {
-            store.signUp(name: name, email: trimmedEmail)
-        } else {
-            store.logIn(email: trimmedEmail)
+        // Firebase Auth does the real check; errors come back as a message.
+        isSubmitting = true
+        Task {
+            let failure: String?
+            if isSignup {
+                failure = await store.signUp(name: name, email: trimmedEmail, password: password)
+            } else {
+                failure = await store.logIn(email: trimmedEmail, password: password)
+            }
+            isSubmitting = false
+            if let failure {
+                withAnimation(.easeOut(duration: 0.2)) { errorMessage = failure }
+            } else {
+                password = ""
+                confirmPassword = ""
+            }
         }
-        password = ""
-        confirmPassword = ""
     }
 }
 
