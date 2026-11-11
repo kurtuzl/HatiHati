@@ -686,7 +686,7 @@ final class SplitStore: ObservableObject {
         // Changing the login email needs a verification link from Firebase.
         if firebaseReady, let user = Auth.auth().currentUser,
            !email.isEmpty, email.lowercased() != oldEmail.lowercased() {
-            Task { try? await user.sendEmailVerificationBeforeUpdatingEmail(email) }
+            Task { try? await user.sendEmailVerification(beforeUpdatingEmail: email) }
         }
     }
 
