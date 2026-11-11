@@ -723,11 +723,10 @@ final class SplitStore: ObservableObject {
             try await Auth.auth().createUser(withEmail: email, password: password)
             userName = firstName
             userEmail = email
-            friends = ["Mark", "John", "Anna", "Bea", "Paolo", "Liza"]
+            // New accounts start empty: no sample splits or friends.
+            friends = []
+            splits = []
             persistUserDoc()
-            // Starter data so Home and History have something to show.
-            seedDemoData()
-            for split in splits { persistSplit(split) }
             return nil
         } catch {
             return Self.authMessage(error)
