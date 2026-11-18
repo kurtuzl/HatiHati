@@ -531,16 +531,12 @@ final class SplitStore: ObservableObject {
 
     // MARK: - Splits
 
-    func blankDraft(peopleCount: Int? = nil) -> NewSplitDraft {
+    /// A new split starts with only you. Others are added from Add Person,
+    /// either picked from saved friends or typed in.
+    func blankDraft() -> NewSplitDraft {
         var draft = NewSplitDraft()
-        let count = max(1, peopleCount ?? defaultPeopleCount)
         let me = userName.isEmpty ? "You" : userName
-        let suggestions = [me] + friends + ["Mark", "John", "Anna", "Bea", "Paolo", "Liza", "Ken"]
-        var seen = Set<String>()
-        let names = suggestions.filter { seen.insert($0.lowercased()).inserted }
-        draft.people = (0..<count).map { i in
-            Person(name: i < names.count ? names[i] : "Person \(i + 1)", isYou: i == 0)
-        }
+        draft.people = [Person(name: me, isYou: true)]
         return draft
     }
 

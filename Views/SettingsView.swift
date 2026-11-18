@@ -47,23 +47,6 @@ struct SettingsView: View {
                         }
                     }
                     .buttonStyle(.plain)
-
-                    rowDivider
-
-                    row(icon: "person.3", title: "Default People") {
-                        HStack(spacing: 10) {
-                            stepButton("minus", label: "Fewer people") {
-                                store.defaultPeopleCount = max(2, store.defaultPeopleCount - 1)
-                            }
-                            Text("\(store.defaultPeopleCount)")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundColor(HHColor.textPrimary)
-                                .frame(minWidth: 16)
-                            stepButton("plus", label: "More people") {
-                                store.defaultPeopleCount = min(12, store.defaultPeopleCount + 1)
-                            }
-                        }
-                    }
                 }
 
                 sectionTitle("Notifications")
@@ -268,19 +251,6 @@ struct SettingsView: View {
         Image(systemName: "chevron.right")
             .font(.system(size: 13, weight: .semibold))
             .foregroundColor(HHColor.textFaint)
-    }
-
-    private func stepButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(HHColor.textPrimary)
-                .frame(width: 30, height: 30)
-                .background(HHColor.neutralButtonBg)
-                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
     }
 }
 
