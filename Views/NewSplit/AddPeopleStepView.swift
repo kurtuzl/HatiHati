@@ -42,6 +42,25 @@ struct AddPeopleStepView: View {
                 .padding(.horizontal, 4)
                 .padding(.top, 18)
 
+                // What everyone is splitting, right under the total.
+                HStack(spacing: 6) {
+                    Text(draft.icon)
+                        .font(.system(size: 14))
+                    Text(draft.name.trimmingCharacters(in: .whitespaces).isEmpty
+                         ? "Untitled split"
+                         : draft.name.trimmingCharacters(in: .whitespaces))
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundColor(HHColor.textSecondary)
+                        .lineLimit(1)
+                    Spacer()
+                    Text(draft.people.count == 1 ? "1 person" : "\(draft.people.count) people")
+                        .font(.system(size: 12.5))
+                        .foregroundColor(HHColor.textMuted)
+                }
+                .padding(.horizontal, 4)
+                .padding(.top, 4)
+                .accessibilityElement(children: .combine)
+
                 if draft.mode == .custom {
                     MatchBanner(draft: draft)
                         .padding(.top, 12)
