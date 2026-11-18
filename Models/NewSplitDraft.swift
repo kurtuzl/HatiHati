@@ -42,7 +42,7 @@ struct NewSplitDraft {
     }
 
     var isPeopleStepValid: Bool {
-        !people.isEmpty && (mode == .equal || amountsMatch)
+        people.count >= 2 && (mode == .equal || amountsMatch)
     }
 
     /// What this person owes with the current split type.

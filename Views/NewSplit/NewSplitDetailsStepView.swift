@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Step 1: what it is, the total, Equal or Custom, and how many people.
+/// Step 1: what it is, the total, and Equal or Custom. People are added in step 2.
 struct NewSplitDetailsStepView: View {
     @Binding var draft: NewSplitDraft
     @Binding var showIconPicker: Bool
@@ -37,50 +37,6 @@ struct NewSplitDetailsStepView: View {
                 sectionLabel("Split Type")
                 SplitTypePicker(mode: draft.mode) { draft.setMode($0) }
 
-                sectionLabel("Number of People")
-                HStack(spacing: 10) {
-                    stepperButton(systemName: "minus", label: "Remove a person") { removePerson() }
-                    Text("\(draft.people.count)")
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundColor(HHColor.textPrimary)
-                        .frame(maxWidth: .infinity)
-                        .accessibilityLabel("\(draft.people.count) people")
-                    stepperButton(systemName: "plus", label: "Add a person") { addPerson() }
-                }
-                .padding(8)
-                .background(Color.white)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .hhCardShadow()
-
-                if draft.mode == .equal {
-                    HStack(spacing: 13) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                .fill(HHColor.primaryGreen)
-                                .frame(width: 40, height: 40)
-                            Image(systemName: "divide")
-                                .font(.system(size: 16, weight: .bold))
-                                .foregroundColor(.white)
-                        }
-                        .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Each person pays")
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundColor(Color(hex: "3F6B52"))
-                            Text(Money.format(draft.perPerson))
-                                .font(.system(size: 24, weight: .bold))
-                                .foregroundColor(HHColor.primaryGreenDark)
-                        }
-                        Spacer()
-                    }
-                    .padding(.horizontal, 17)
-                    .padding(.vertical, 15)
-                    .background(HHColor.pillGreenBg)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .padding(.top, 16)
-                    .transition(.opacity)
-                }
-
                 PrimaryButton(title: "Next", enabled: draft.isDetailsStepValid, action: onNext)
                     .padding(.top, 22)
             }
@@ -97,33 +53,6 @@ struct NewSplitDetailsStepView: View {
             .foregroundColor(HHColor.textPrimary)
             .padding(.top, top)
             .padding(.bottom, 8)
-    }
-
-    private func stepperButton(systemName: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(HHColor.neutralButtonBg)
-                    .frame(width: 46, height: 44)
-                Image(systemName: systemName)
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(HHColor.primaryGreen)
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-    }
-
-    private func addPerson() {
-        let names = ["Mark", "John", "Anna", "Bea", "Paolo", "Liza", "Ken", "Migs"]
-        let n = draft.people.count
-        let name = n - 1 >= 0 && n - 1 < names.count ? names[n - 1] : "Person \(n + 1)"
-        draft.addPerson(named: name)
-    }
-
-    private func removePerson() {
-        guard draft.people.count > 1, let last = draft.people.last, !last.isYou else { return }
-        draft.removePerson(id: last.id)
     }
 }
 
