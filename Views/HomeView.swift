@@ -1,5 +1,12 @@
 import SwiftUI
 
+/// Screens pushed from Home besides split details. Everything on Home's stack
+/// is pushed by value, so a split opened from Notifications lands on top
+/// instead of being slipped in underneath it.
+enum HomeRoute: Hashable {
+    case notifications
+}
+
 struct HomeView: View {
     @EnvironmentObject var store: SplitStore
     var goToNewSplit: () -> Void
@@ -90,6 +97,12 @@ struct HomeView: View {
         .navigationDestination(for: SplitItem.ID.self) { id in
             SplitDetailsView(splitID: id)
         }
+        .navigationDestination(for: HomeRoute.self) { route in
+            switch route {
+            case .notifications:
+                NotificationsView(goToSettings: goToSettings)
+            }
+        }
     }
 
     private var header: some View {
@@ -108,9 +121,7 @@ struct HomeView: View {
                     .padding(.top, 4)
             }
             Spacer()
-            NavigationLink {
-                NotificationsView(goToSettings: goToSettings)
-            } label: {
+            NavigationLink(value: HomeRoute.notifications) {
                 ZStack(alignment: .topTrailing) {
                     Circle().fill(Color.white).frame(width: 40, height: 40)
                         .hhCardShadow()
