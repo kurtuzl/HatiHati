@@ -15,7 +15,13 @@ An iPhone app for splitting bills with friends and tracking who has paid.
 
 ## About
 
-Hati-Hati makes it easy to share the cost of a meal, a ride, or any group expense. You enter the total, add the people, and the app works out how much each person owes. You can then mark who has paid, so you always know how much is still left to collect. Your account and splits are saved with Firebase.
+"Hati-hati" is a Filipino word that means to split something so everyone gets a share.
+
+Every time we eat out, ride together, or buy something as a group, one person usually pays first and then collects from everyone else. It is easy to forget who has already paid, and asking again can feel awkward. We made Hati-Hati to keep track of it for us.
+
+You enter the total, add the people, and the app shows how much each person owes. You can split the bill equally, or set a custom amount for each person when not everyone ordered the same thing. Custom amounts balance automatically, so they always add up to the total. After that, you just tap each person as they pay, and the app shows how much is still left to collect.
+
+Each split can have a receipt photo, a note, and a date, so you can look back at it later. Your account and splits are saved with Firebase, so your data is still there the next time you open the app. Hati-Hati is built with Swift and SwiftUI for the iPhone.
 
 ## Features
 
